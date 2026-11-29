@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-29T21:38:18",
+ "updated": "2026-11-29T21:46:32",
  "datasets": [
   {
    "id": "lc_inv",
@@ -89,31 +89,31 @@
    "id": "lc_sched",
    "name": "下游排产",
    "charts": 4,
-   "asOf": "2026-11-01"
+   "asOf": "2026-12-01"
   },
   {
    "id": "lc_sched_bat",
    "name": "电池分企业",
    "charts": 6,
-   "asOf": "2026-11-01"
+   "asOf": "2026-12-01"
   },
   {
    "id": "lc_sched_pos",
    "name": "正极分企业",
    "charts": 17,
-   "asOf": "2026-11-01"
+   "asOf": "2026-12-01"
   },
   {
    "id": "lc_sched_lc",
    "name": "碳酸锂分企业",
    "charts": 11,
-   "asOf": "2026-11-01"
+   "asOf": "2026-12-01"
   },
   {
    "id": "lc_sched_co",
    "name": "其他材料",
    "charts": 9,
-   "asOf": "2026-11-01"
+   "asOf": "2026-12-01"
   }
  ]
 }
