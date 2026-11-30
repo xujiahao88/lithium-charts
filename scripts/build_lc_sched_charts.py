@@ -12,10 +12,9 @@ build_lc_sched_charts.py — 下游排产（则言）→ lithium-charts 五个�
        前驱体/电解液/负极（则言里只有文字备注没有数）、电池全样本合计
 
 合并规则
-  · 电池 / 正极：历史整段用则言（单一来源，不会出现拼接跳变；已核对 2024-10~2026-11 与
-    readdata 逐企业一致，仅 E/G 有 0.1~0.6 GWh 级修订）；
-    **最新月由 readdata 覆盖**（2026-11-17 用户要求：月中修订版 readdata 的最新月
-    电池六家/正极逐企业/正极全样本合计覆盖则言同月，见 overlay_rd_latest）
+  · 电池 / 正极：2024-01~2024-09 用则言（readdata 无此段）；**2024-10 起 readdata 有值的
+    全部月份覆盖则言**（2026-11-29 用户要求：以最新这份 readdata 为准，历史月含回溯修订，
+    见 overlay_rd_latest；旧口径「仅最新月覆盖」已废）
   · 碳酸锂：2023-01~2024-09 取《锂盐》表，2024-10 起改用 readdata（两源在 2024-10 完全对齐，
     越往后越发散——2025-06 志存 4300 vs 1300，属不同复古版本，**只在 2024-10 这个接缝拼接**）
   · 前驱体 / 电解液 / 负极：仅 readdata（2024-10 起）
@@ -62,7 +61,7 @@ RD_SRC = os.path.join(BASE, 'readdata-10.xls')
 PWD = 'yongfu'
 
 M_START = (2023, 1)
-M_END = (2026, 11)
+M_END = (2026, 12)      # 「最新数据月」缺省值；main() 里按 readdata 实际月份动态覆盖
 MONTHS = []
 
 
@@ -178,8 +177,19 @@ def chart(key, title, group, series, nd, unit='', sub=None, tbl=None):
     return c
 
 
+def _prev_m(m):
+    """上一自然月：(2026,12)->(2026,11)；(2025,1)->(2024,12)。"""
+    y, mm = m
+    return (y, mm - 1) if mm > 1 else (y - 1, 12)
+
+
+def _mlabel(m):
+    return '%d-%02d' % (m[0], m[1])
+
+
 def metric(cur, prev, nd):
-    return {'labels': ['2026-11', '2026-10', '环比%'], 'kinds': ['val', 'val', 'pct'],
+    return {'labels': [_mlabel(M_END), _mlabel(_prev_m(M_END)), '环比%'],
+            'kinds': ['val', 'val', 'pct'],
             'values': [rnd(cur, nd), rnd(prev, nd), pct_mom(cur, prev)]}
 
 
@@ -282,7 +292,23 @@ def open_rd(path, pwd):
 def load_rd(path, pwd):
     wb = open_rd(path, pwd)
     sh = wb.sheet_by_name('排产')
-    months = [(2024 + (9 + i) // 12, (9 + i) % 12 + 1) for i in range(26)]
+    # ⭐ 2026-11-29：月份列改按**列头**解析。readdata-25 起历史月列头叫「N月产量」、
+    #   最新月叫「N月排产计划」（且列数逐月 +1），不能再按下标硬算 26 个月——
+    #   旧写法会把「12月排产计划」整列丢掉。首列固定 2024-10（源表无年份信息，跨年由月号回退推断）。
+    months, y, prev = [], 2024, None
+    for c in range(2, sh.ncols):
+        mm = re.search(r'(\d{1,2})月', txt(sh.cell_value(1, c)))
+        if not mm:
+            continue
+        m = int(mm.group(1))
+        if not 1 <= m <= 12:
+            continue
+        if prev is not None and m <= prev:      # 12月→次年1月：月号回退即跨年
+            y += 1
+        months.append((y, m))
+        prev = m
+    if not months or months[0] != (2024, 10):
+        print('[warn] 排产表首列月 = %s（预期 2024-10），请核对年份起点' % (months[0] if months else None,))
 
     def cell(r, i):
         return sh.cell_value(r, 2 + i)
@@ -347,42 +373,64 @@ def load_rd(path, pwd):
             'pos_extra': pos_extra, 'bat': bat, 'pos': pos, 'months': months}
 
 
+def _code_tail(c):
+    """代号尾段键：'瑞浦兰钧 R（GWH）' -> 'R（GWH）'。
+    两份源的代号前缀不一致（2026-11-29 实测：则言=R（GWH），readdata=瑞浦兰钧 R（GWH）），
+    精确匹配整行 MISS——瑞浦 12 月铁锂 9.0 因此丢过，六家合计少 9。"""
+    return c.replace('\n', ' ').split()[-1]
+
+
 def overlay_rd_latest(zy, rd):
-    """2026-11-17 起用户要求：readdata 最新月的电池六家/正极逐企业/正极全样本合计
-    **覆盖**则言同月值（月中修订进站点）。只覆盖最新一个月，历史月仍整段用则言
-    （保持既定「防接缝跳变」策略；月初两源本就对齐，覆盖通常只在月中版生效）。"""
-    lm = rd['months'][-1]
+    """2026-11-29 起用户要求：readdata（月初排产）为真源，readdata **有值的全部月份**
+    （2024-10 起）电池六家/正极逐企业/正极全样本合计**覆盖**则言同月值——
+    历史月也以最新这份 readdata 为准（含发布方回溯修订）；
+    2024-09 及以前 readdata 无数据，仍整段用则言。
+    匹配：先精确 code，再 _code_tail 尾段兜底，未命中打印 warn。"""
+    months = rd['months']
     n = 0
-    rb = {r['code']: r for r in rd.get('bat') or []}
+    rb = {}
+    for r in rd.get('bat') or []:
+        rb[r['code']] = r
+        rb.setdefault(_code_tail(r['code']), r)
     for row in zy['bat']:
-        hit = rb.get(row['code'])
+        hit = rb.get(row['code']) or rb.get(_code_tail(row['code']))
         if not hit:
+            print('[overlay][warn] 电池行未命中 readdata 代号:', row['code'])
             continue
         for f in ('tri', 'lfp'):
-            v = hit[f].get(lm)
-            if v is not None and row[f].get(lm) != v:
-                print('[overlay] 电池 %s %s %s: %s -> %s'
-                      % (row['code'], f, lm, row[f].get(lm), v))
-                row[f][lm] = v
-                n += 1
-    rp = {r['code']: r for r in (rd.get('pos') or []) + (rd.get('pos_extra') or [])}
+            for lm in months:
+                v = hit[f].get(lm)
+                if v is not None and row[f].get(lm) != v:
+                    print('[overlay] 电池 %s %s %s: %s -> %s'
+                          % (row['code'], f, lm, row[f].get(lm), v))
+                    row[f][lm] = v
+                    n += 1
+    rp = {}
+    for r in (rd.get('pos') or []) + (rd.get('pos_extra') or []):
+        rp[r['code']] = r
+        rp.setdefault(_code_tail(r['code']), r)
     for row in zy['pos'] + zy.get('pos_extra', []):
-        hit = rp.get(row['code'])
+        hit = rp.get(row['code']) or rp.get(_code_tail(row['code']))
         if not hit:
+            print('[overlay][warn] 正极行未命中 readdata 代号:', row['code'])
             continue
-        v = hit['vals'].get(lm)
-        if v is not None and row['vals'].get(lm) != v:
-            print('[overlay] 正极 %s %s: %s -> %s'
-                  % (row['code'], lm, row['vals'].get(lm), v))
-            row['vals'][lm] = v
-            n += 1
-    if rd.get('pos_total') and rd['pos_total']['raw'].get(lm):
-        old, new = zy['pos_total']['raw'].get(lm), rd['pos_total']['raw'][lm]
-        if txt(old) != txt(new):
-            print('[overlay] 正极全样本合计 %s: %s -> %s' % (lm, txt(old), txt(new)))
-            zy['pos_total']['raw'][lm] = new
-            n += 1
-    print('[overlay] readdata 最新月 %s 覆盖完成，共 %d 处' % (lm, n))
+        for lm in months:
+            v = hit['vals'].get(lm)
+            if v is not None and row['vals'].get(lm) != v:
+                print('[overlay] 正极 %s %s: %s -> %s'
+                      % (row['code'], lm, row['vals'].get(lm), v))
+                row['vals'][lm] = v
+                n += 1
+    if rd.get('pos_total'):
+        for lm in months:
+            if not rd['pos_total']['raw'].get(lm):
+                continue
+            old, new = zy['pos_total']['raw'].get(lm), rd['pos_total']['raw'][lm]
+            if txt(old) != txt(new):
+                print('[overlay] 正极全样本合计 %s: %s -> %s' % (lm, txt(old), txt(new)))
+                zy['pos_total']['raw'][lm] = new
+                n += 1
+    print('[overlay] readdata 全量覆盖 %s~%s 完成，共 %d 处' % (months[0], months[-1], n))
 
 
 # ---------------------------------------------------------------- 合并
@@ -433,14 +481,18 @@ def build_sched(zy, rd):
         if b is not None:
             p_lfp[m] = b
 
-    idx = [(2026, 8), (2026, 9), (2026, 10), (2026, 11)]
-    c8, c9, c10, c11 = idx
+    # ⭐ 汇总表滚动到「最近三月」（含 readdata 最新排产月），增速基期为其前一月；
+    #   月份集合取电池六家与正极全样本并集（overlay 后含 (2026,12)），未来 12 月无值时自动回落
+    ms_all = sorted(set(six_lfp) | set(p_lfp))
+    c8, c9, c10, c11 = ms_all[-4], ms_all[-3], ms_all[-2], ms_all[-1]
+
+    def _clab(m):
+        return '%d/%d/1' % (m[0], m[1])
 
     cols = []
-    for lab, grp in [('2026/9/1', '电池 六家（GWh）'), ('2026/10/1', '电池 六家（GWh）'),
-                     ('2026/11/1', '电池 六家（GWh）'), ('2026/9/1', '正极 全样本（万吨）'),
-                     ('2026/10/1', '正极 全样本（万吨）'), ('2026/11/1', '正极 全样本（万吨）')]:
-        cols.append({'key': 'c%d' % len(cols), 'label': lab, 'group': grp})
+    for m, grp in [(c9, '电池 六家（GWh）'), (c10, '电池 六家（GWh）'), (c11, '电池 六家（GWh）'),
+                   (c9, '正极 全样本（万吨）'), (c10, '正极 全样本（万吨）'), (c11, '正极 全样本（万吨）')]:
+        cols.append({'key': 'c%d' % len(cols), 'label': _clab(m), 'group': grp})
 
     summary = {
         'columns': cols,
@@ -465,7 +517,7 @@ def build_sched(zy, rd):
         'rowOrder': ['三元合计', '铁锂合计', '铁锂增速%', '三元增速%'],
         'rowMeta': {'铁锂增速%': {'signed': True, 'suffix': '%'},
                     '三元增速%': {'signed': True, 'suffix': '%'}},
-        'currentWeek': '2026/11/1', 'previousWeek': '2026/10/1',
+        'currentWeek': _clab(c11), 'previousWeek': _clab(c10),
         'unit': 'GWh / 万吨', 'nd': 1,
     }
 
@@ -486,22 +538,22 @@ def build_sched(zy, rd):
 
     all_lfp = None
     if rd.get('bat_total'):
-        all_lfp = parse_pair(rd['bat_total']['raw'].get((2026, 11)))[1]
+        all_lfp = parse_pair(rd['bat_total']['raw'].get(M_END))[1]
 
     note = '｜'.join([
-        '口径：则言排产（2026-11 月初版本，上下游综合评估的预测值），历史回溯至 2024-01',
-        '最新月（2026-11）已按 readdata 月中修订版覆盖电池六家与正极全样本（2026-11-17 起）',
-        '电池按「头部六家」（C/B/E/G/Z/瑞浦兰钧）加总，与源表「合计」行（全样本，2026-11 铁锂 %s GWh）'
-        '口径不同——图与表统一用六家，勿与全样本互换' % (rnd(all_lfp, 0) if all_lfp else '246'),
-        '正极取源表「合计」行（全样本万吨），而分企业仅列 11 家铁锂（2026-11 合计 43.75 万吨），'
-        '差额为未列名企业',
+        '口径：则言排产（%s 月初口径，上下游综合评估的预测值），历史回溯至 2024-01' % _mlabel(M_END),
+        '2024-10 起全部月份以最新 readdata 为准（2026-11-29 起，含回溯修订）；2024-09 及以前为则言',
+        '电池按「头部六家」（C/B/E/G/Z/瑞浦兰钧）加总，与源表「合计」行（全样本，%s 铁锂 %s GWh）'
+        '口径不同——图与表统一用六家，勿与全样本互换' % (_mlabel(M_END), rnd(all_lfp, 0) if all_lfp else '246'),
+        '正极取源表「合计」行（全样本万吨），而分企业仅列 11 家铁锂（%s 合计 43.75 万吨），'
+        '差额为未列名企业' % _mlabel(M_END),
         '增速 = 环比（同一源表版本相邻两月），历史月会被源表回溯修订',
         '⚠ 2024 年起为完整 12 个月，季节形状可与 2025/2026 直接对比（此前版本 2024 只有 Q4 三点）',
     ])
     return {
         'id': 'lc_sched', 'name': '下游排产',
         'axes': [[str(i + 1) for i in range(12)]],
-        'asOf': '2026-11-01',
+        'asOf': '%d-%02d-01' % M_END,
         'charts': charts, 'summary': summary, 'note': note,
         'unit': 'GWh / 万吨',
     }
@@ -515,26 +567,27 @@ def build_bat(zy):
         firm = row['name'] or BAT_NAME.get(code, '')
         vals = {m: (row['tri'].get(m) or 0) + (row['lfp'].get(m) or 0)
                 for m in set(row['tri']) | set(row['lfp'])}
-        cur, prev = vals.get((2026, 11)), vals.get((2026, 10))
+        cur, prev = vals.get(M_END), vals.get(_prev_m(M_END))
         sub = row['note'] or None
         if sub and len(sub) > 90:
             sub = sub[:88] + '…'
-        t, l = row['tri'].get((2026, 11)), row['lfp'].get((2026, 11))
+        t, l = row['tri'].get(M_END), row['lfp'].get(M_END)
         if t is not None and l is not None:
-            sub = '%s（11月：三元 %.2f + 铁锂 %.2f GWh）' % (
-                (sub + '｜') if sub else '', t, l)
+            sub = '%s（%d月：三元 %.2f + 铁锂 %.2f GWh）' % (
+                (sub + '｜') if sub else '', M_END[1], t, l)
         charts.append(chart(
             'bat-%d' % i, '%s（%s）' % (firm, code), '电池分企业（GWh·月）',
             yrs_series(vals, 2), 2, 'GWh', sub=sub, tbl=metric(cur, prev, 2)))
 
+    six_now = sum((r['tri'].get(M_END) or 0) + (r['lfp'].get(M_END) or 0) for r in zy['bat'])
     note = '｜'.join([
-        '口径：则言排产《锂电排产-则言月初》电池分企业，2024-01 ~ 2026-11（预测值）',
-        '纵轴为该企业「三元 + 铁锂」合计（GWh）；卡片副标题为源表「备注」原话 + 11 月拆分',
-        '六家合计 2026-11 = 175.3 GWh，而源表「合计」行（全样本）= 246 GWh，差额为未列名企业',
+        '口径：则言排产《锂电排产-则言月初》电池分企业，2024-01 ~ %s（预测值）' % _mlabel(M_END),
+        '纵轴为该企业「三元 + 铁锂」合计（GWh）；卡片副标题为源表「备注」原话 + %d 月拆分' % M_END[1],
+        '六家合计 %s = %.1f GWh，而源表「合计」行（全样本）更大，差额为未列名企业' % (_mlabel(M_END), six_now),
         '企业代码：C=宁德时代、B=比亚迪、E=亿纬锂能、G=国轩高科、Z=中创新航、R=瑞浦兰钧',
     ])
     return {'id': 'lc_sched_bat', 'name': '电池分企业',
-            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '2026-11-01',
+            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '%d-%02d-01' % M_END,
             'charts': charts, 'note': note, 'unit': 'GWh'}
 
 
@@ -555,7 +608,7 @@ def build_pos(zy, rd):
     for i, row in enumerate(rows):
         name = row['code']
         vals = row['vals']
-        cur, prev = vals.get((2026, 11)), vals.get((2026, 10))
+        cur, prev = vals.get(M_END), vals.get(_prev_m(M_END))
         sub = row['note'] or None
         if sub and len(sub) > 90:
             sub = sub[:88] + '…'
@@ -564,7 +617,7 @@ def build_pos(zy, rd):
             pos_group(name), yrs_series(vals, 0), 0, '吨',
             sub=sub, tbl=metric(cur, prev, 0)))
 
-    lm = (2026, 11)
+    lm = M_END
     lfp_listed = sum(r['vals'].get(lm, 0) for r in rows if '（LFP）' in r['code'])
     full_lfp = None
     if rd.get('pos_total') and rd['pos_total']['raw'].get(lm):
@@ -572,19 +625,19 @@ def build_pos(zy, rd):
     elif zy['pos_total'] and zy['pos_total']['raw'].get(lm):
         full_lfp = parse_pair(zy['pos_total']['raw'][lm])[1]
     fl = next((r for r in rows if '富临' in r['code']), None)
-    fl_note = ('「新增富临」11 月已按 readdata 月中版补报（%.1f 万吨），不再是断点'
-               % (fl['vals'][lm] / 10000) if fl and fl['vals'].get(lm) else
-               '「新增富临」11 月源表备注「未回复」、当月留空，图上是断点不是 0')
+    fl_note = ('「新增富临」%d 月已报排产（%.1f 万吨）'
+               % (M_END[1], fl['vals'][lm] / 10000) if fl and fl['vals'].get(lm) else
+               '「新增富临」%d 月源表备注「未回复」、当月留空，图上是断点不是 0' % M_END[1])
     note = '｜'.join([
-        '口径：则言排产《锂电排产-则言月初》正极分企业，2024-01 ~ 2026-11（预测值，吨）',
-        '最新月（2026-11）已按 readdata 月中修订版覆盖（2026-11-17 起，含富临/C 补报）',
+        '口径：则言排产《锂电排产-则言月初》正极分企业，2024-01 ~ %s（预测值，吨）' % _mlabel(M_END),
+        '2024-10 起全部月份以最新 readdata 为准（2026-11-29 起，含回溯修订与补报）',
         '磷酸铁锂 11 家 + 三元 6 家；企业代号为源表自用字母，卡片副标题为源表「备注」原话',
-        '列示 11 家铁锂 2026-11 合计 %.2f 万吨，源表「合计」行（全样本）为 %.2f 万吨——'
-        '差额为未列名企业，勿把列示合计当全行业' % (lfp_listed / 10000, full_lfp),
+        '列示 11 家铁锂 %s 合计 %.2f 万吨，源表「合计」行（全样本）为 %.2f 万吨——'
+        '差额为未列名企业，勿把列示合计当全行业' % (_mlabel(M_END), lfp_listed / 10000, full_lfp or 0),
         fl_note,
     ])
     return {'id': 'lc_sched_pos', 'name': '正极分企业',
-            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '2026-11-01',
+            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '%d-%02d-01' % M_END,
             'charts': charts, 'note': note, 'unit': '吨'}
 
 
@@ -596,7 +649,7 @@ def build_lc(rows, rd):
     charts = []
     for i, row in enumerate(rows):
         vals = row['vals']
-        cur, prev = vals.get((2026, 11)), vals.get((2026, 10))
+        cur, prev = vals.get(M_END), vals.get(_prev_m(M_END))
         grp = '碳酸锂·进口参考（吨·月）' if row['seg'] == '进口参考' else '碳酸锂分企业（吨·月）'
         sub = row['note'] or None
         if sub and len(sub) > 90:
@@ -612,10 +665,10 @@ def build_lc(rows, rd):
         'Z = 志存（含西海/原新疆志存），Y = 永兴特钢，H = 华友，S = 盛新，J = 九岭，L = 蓝科，'
         'T = 天齐，G = 赣锋，另有天宜（不含奉新时代）、中矿',
         '「智利出口中国」为智利发往中国的锂盐量，非国内产量，只作进口节奏参考，量级不可直接比',
-        '列示 10 家不等于全国：源表「国内合计」2026-11 为 12.24 万吨（readdata 月中版），列示企业合计明显更小',
+        '列示 10 家不等于全国：源表「国内合计」%s 明显大于列示企业合计，差额为未列名产能' % _mlabel(M_END),
     ])
     return {'id': 'lc_sched_lc', 'name': '碳酸锂分企业',
-            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '2026-11-01',
+            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '%d-%02d-01' % M_END,
             'charts': charts, 'note': note, 'unit': '吨'}
 
 
@@ -624,7 +677,7 @@ def build_mat(rd):
     charts = []
     for i, row in enumerate(rd['mat']):
         vals = row['vals']
-        cur, prev = vals.get((2026, 11)), vals.get((2026, 10))
+        cur, prev = vals.get(M_END), vals.get(_prev_m(M_END))
         sub = row['note'] or None
         if sub and len(sub) > 90:
             sub = sub[:88] + '…'
@@ -634,13 +687,13 @@ def build_mat(rd):
             sub=sub, tbl=metric(cur, prev, 0)))
 
     note = '｜'.join([
-        '口径：readdata 排产表 前驱体 / 电解液 / 负极，2024-10 ~ 2026-11（预测值，吨）',
+        '口径：readdata 排产表 前驱体 / 电解液 / 负极，2024-10 ~ %s（预测值，吨）' % _mlabel(M_END),
         '则言《锂电排产-则言月初》这三块只有文字备注、没有数值，故历史只能到 2024-10，'
         '2024 曲线仍为 Q4 三点，不可用于季节形状比较',
         '企业代号沿用源表：前驱体 T/H/Z/B，电解液 T/X/D（6F），负极 P/B',
     ])
     return {'id': 'lc_sched_co', 'name': '其他材料',
-            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '2026-11-01',
+            'axes': [[str(i + 1) for i in range(12)]], 'asOf': '%d-%02d-01' % M_END,
             'charts': charts, 'note': note, 'unit': '吨'}
 
 
@@ -713,6 +766,11 @@ def main():
     ls = load_ls(args.zy)
     rd = load_rd(args.rd, args.pwd)
     overlay_rd_latest(zy, rd)
+    # ⭐ 最新数据月以 readdata 实际为准（2026-11-29 起 readdata-25 已含「12月排产计划」列），
+    #   下游 build_* 的 M_END / _prev_m(M_END) 全部自动滚动，不再硬编码 11 月。
+    globals()['M_END'] = rd['months'][-1]
+    globals()['MONTHS'] = _seq(M_START, M_END)
+    print('[M_END] 最新数据月 = %s' % (M_END,))
 
     print('则言月初：电池 %d 家 / 正极 %d 家 / 月份 %s~%s'
           % (len(zy['bat']), len(zy['pos']), zy['months'][0], zy['months'][-1]))
