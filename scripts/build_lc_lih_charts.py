@@ -37,6 +37,9 @@ PROD_MONTH_YEARS = [2022, 2023, 2024, 2025, 2026]
 # 2026-12-02 用户要求：等锂量价差系数由 1.136 改为 1.136×96%（现货价差图 + 盘面等锂量图统一）。
 # 1.136 = 单耗，96% = 折算折扣；两处必须用同一常量，勿各自硬编码。
 LIH_COEF = 1.136 * 0.96   # = 1.09056
+# 2026-12-02 用户要求：比价页(lc_lih_ratio)只保留 2024/2025/2026 三年。
+# 注意：这是比价页专属窗口，不要动全局 WEEK_YEARS（价格/产能/产量/库存页仍用近五年）。
+RATIO_YEARS = [2024, 2025, 2026]
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -648,7 +651,7 @@ def build_ratio(ws_price, ws_cost):
     # 早于首个加工费日的时段不产出利润点，图上自然只有 2024–2026 三年。
     ratio, spread, carb, caust, carm, caum = {}, {}, {}, {}, {}, {}
     for d, (e, f) in px.items():
-        ratio[d] = f / e                    # 电碳 ÷ 电氢（比价仍为五年）
+        ratio[d] = f / e                    # 电碳 ÷ 电氢（比价页窗口由 RATIO_YEARS 控制，2024–2026）
         spread[d] = f - LIH_COEF * e        # 碳酸锂 − 1.136×0.96×氢氧化锂（LIH_COEF 统一常量，勿各自硬编码）
         i = bisect.bisect_right(fdates, d) - 1
         if i < 0:
@@ -669,19 +672,19 @@ def build_ratio(ws_price, ws_cost):
 
     charts = [
         daily_chart(p + '-ratio', '电碳/电氢比价（日）', '电碳/电氢比价',
-                    ratio, 3, WEEK_YEARS, y_range=(0.9, 1.3)),
+                    ratio, 3, RATIO_YEARS, y_range=(0.9, 1.3)),
         daily_chart(p + '-spread', '碳酸锂 − 1.136×氢氧化锂×96%（日，元/吨）', '电碳/电氢比价',
-                    spread, 0, WEEK_YEARS, y_range=(-20000, 10000)),
+                    spread, 0, RATIO_YEARS, y_range=(-20000, 10000)),
         daily_chart(p + '-carb', '碳化利润（日，元/吨氢氧化锂）', '碳化利润 / 苛化利润',
-                    carb, 0, WEEK_YEARS),
+                    carb, 0, RATIO_YEARS),
         daily_chart(p + '-caust', '苛化利润（日，元/吨碳酸锂）', '碳化利润 / 苛化利润',
-                    caust, 0, WEEK_YEARS),
+                    caust, 0, RATIO_YEARS),
         daily_chart(p + '-carm', '碳化利润率（日，%）', '碳化利润率 / 苛化利润率',
-                    carm, 2, WEEK_YEARS),
+                    carm, 2, RATIO_YEARS),
         daily_chart(p + '-caum', '苛化利润率（日，%）', '碳化利润率 / 苛化利润率',
-                    caum, 2, WEEK_YEARS),
+                    caum, 2, RATIO_YEARS),
         daily_chart(p + '-cnjp', '氢氧化锂内外价差·现货（日，元/吨）',
-                    '氢氧化锂内外价差', cn_jp, 0, WEEK_YEARS),
+                    '氢氧化锂内外价差', cn_jp, 0, RATIO_YEARS),
         contract_spread_chart(p + '-futspread', '盘面碳氢价差 LC−LH（06–11合约，元/吨）',
                               '盘面碳氢价差跟踪', fut, 'plain', 0),
         contract_spread_chart(p + '-futeq', '盘面等锂量碳氢价差 LC−1.136×LH×96%（06–11合约，元/吨）',
@@ -708,7 +711,7 @@ def build_ratio(ws_price, ws_cost):
             'axisTypes': ['date', 'month'],
             'dateTicks': DAY_TICKS, 'monthFirst': [],
             'asOf': max(px).strftime('%Y-%m-%d'), 'charts': charts,
-            'note': ('日度数据，近五年 2022–2026，按 月-日 对齐叠加。'
+            'note': ('日度数据，近三年 2024–2026，按 月-日 对齐叠加。'
                      '比价 = 电碳价 ÷ 电氢价；碳酸锂 − 1.136×氢氧化锂×96% = 电碳价 − 1.136×0.96×电氢价（系数按用户指定）。'
                      '碳化利润（元/吨氢氧化锂）= 电碳价/1.16 − 碳化加工费/1.16 − 电氢价；'
                      '苛化利润（元/吨碳酸锂）= 电氢价/0.9 − 苛化加工费/0.9 − 电碳价。'
@@ -716,7 +719,7 @@ def build_ratio(ws_price, ws_cost):
                      '苛化 = 利润/(电氢/0.9+苛化费/0.9)，图中数值已 ×100 显示为 %。'
                      '加工费为月频、按最近一期前推到日度；源表自 2023-12 起，'
                      '故利润/利润率图仅覆盖有加工费实测的 2024–2026 三年（不做外推），'
-                     '2026-11 沿用 10 月加工费。比价图保留 2022–2026 五年。'
+                     '2026-11 沿用 10 月加工费。比价页各日度图保留 2024–2026 三年。'
                      '内外价差图用现货口径（中国-日韩电氢价差，源表 c12），历史完整，'
                      '其卡片表格末尾附盘面 LC/LH 06 合约收盘价与价差作参考。'
                      '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
