@@ -1,11 +1,11 @@
 {
- "updated": "2026-12-02T14:10:48",
+ "updated": "2026-12-02T14:34:49",
  "datasets": [
   {
    "id": "lc_inv",
    "name": "碳酸锂库存",
    "charts": 7,
-   "asOf": "2026-11-25"
+   "asOf": "2026-12-02"
   },
   {
    "id": "lc_output",
