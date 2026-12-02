@@ -34,6 +34,9 @@ BASE_YEAR = 2026
 WEEK_YEARS = [2022, 2023, 2024, 2025, 2026]
 MONTH_YEARS = [2023, 2024, 2025, 2026]
 PROD_MONTH_YEARS = [2022, 2023, 2024, 2025, 2026]
+# 2026-12-02 用户要求：等锂量价差系数由 1.136 改为 1.136×96%（现货价差图 + 盘面等锂量图统一）。
+# 1.136 = 单耗，96% = 折算折扣；两处必须用同一常量，勿各自硬编码。
+LIH_COEF = 1.136 * 0.96   # = 1.09056
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -602,7 +605,7 @@ def read_futures(ws):
 
 def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
     """盘面价差：横轴=合约月(6–11)，每个交易日一条线（期限结构随时间移动）。
-    mode='plain' → LC−LH；mode='eq' → LC−1.136×LH（系数按用户指定）。
+    mode='plain' → LC−LH；mode='eq' → LC−LIH_COEF×LH（LIH_COEF=1.136×96%，用户指定）。
     """
     dates = sorted(fut)
     if not dates:
@@ -614,7 +617,7 @@ def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
         for mo in range(6, 12):
             if mo in lc and mo in lh:
                 row[mo - 1] = rnd(lc[mo] - lh[mo] if mode == 'plain'
-                                  else lc[mo] - 1.136 * lh[mo], nd)
+                                  else lc[mo] - LIH_COEF * lh[mo], nd)
         st = series_style(i, len(dates))
         ser.append({'name': d.strftime('%m-%d'), 'color': st['color'],
                     'width': st['width'], 'dash': st['dash'],
@@ -626,7 +629,7 @@ def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
         if mo in lc and mo in lh:
             labels.append('%02d合约' % mo)
             values.append(rnd(lc[mo] - lh[mo] if mode == 'plain'
-                              else lc[mo] - 1.136 * lh[mo], nd))
+                              else lc[mo] - LIH_COEF * lh[mo], nd))
     tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': values}
     out = {'key': key, 'title': title, 'type': 'line', 'axis': 1,
            'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
@@ -646,7 +649,7 @@ def build_ratio(ws_price, ws_cost):
     ratio, spread, carb, caust, carm, caum = {}, {}, {}, {}, {}, {}
     for d, (e, f) in px.items():
         ratio[d] = f / e                    # 电碳 ÷ 电氢（比价仍为五年）
-        spread[d] = f - 1.136 * e           # 碳酸锂 − 1.136×氢氧化锂（系数按用户指定，勿改）
+        spread[d] = f - LIH_COEF * e        # 碳酸锂 − 1.136×0.96×氢氧化锂（LIH_COEF 统一常量，勿各自硬编码）
         i = bisect.bisect_right(fdates, d) - 1
         if i < 0:
             continue                        # 无加工费实测 → 利润/利润率留空
@@ -667,7 +670,7 @@ def build_ratio(ws_price, ws_cost):
     charts = [
         daily_chart(p + '-ratio', '电碳/电氢比价（日）', '电碳/电氢比价',
                     ratio, 3, WEEK_YEARS, y_range=(0.9, 1.3)),
-        daily_chart(p + '-spread', '碳酸锂 − 1.136×氢氧化锂价格（日，元/吨）', '电碳/电氢比价',
+        daily_chart(p + '-spread', '碳酸锂 − 1.136×氢氧化锂×96%（日，元/吨）', '电碳/电氢比价',
                     spread, 0, WEEK_YEARS, y_range=(-20000, 10000)),
         daily_chart(p + '-carb', '碳化利润（日，元/吨氢氧化锂）', '碳化利润 / 苛化利润',
                     carb, 0, WEEK_YEARS),
@@ -681,7 +684,7 @@ def build_ratio(ws_price, ws_cost):
                     '氢氧化锂内外价差', cn_jp, 0, WEEK_YEARS),
         contract_spread_chart(p + '-futspread', '盘面碳氢价差 LC−LH（06–11合约，元/吨）',
                               '盘面碳氢价差跟踪', fut, 'plain', 0),
-        contract_spread_chart(p + '-futeq', '盘面等锂量碳氢价差 LC−1.136×LH（06–11合约，元/吨）',
+        contract_spread_chart(p + '-futeq', '盘面等锂量碳氢价差 LC−1.136×LH×96%（06–11合约，元/吨）',
                               '盘面碳氢价差跟踪', fut, 'eq', 0),
     ]
     charts = [c for c in charts if c]
@@ -706,7 +709,7 @@ def build_ratio(ws_price, ws_cost):
             'dateTicks': DAY_TICKS, 'monthFirst': [],
             'asOf': max(px).strftime('%Y-%m-%d'), 'charts': charts,
             'note': ('日度数据，近五年 2022–2026，按 月-日 对齐叠加。'
-                     '比价 = 电碳价 ÷ 电氢价；碳酸锂 − 1.136×氢氧化锂价格 = 电碳价 − 1.136 × 电氢价（系数按用户指定）。'
+                     '比价 = 电碳价 ÷ 电氢价；碳酸锂 − 1.136×氢氧化锂×96% = 电碳价 − 1.136×0.96×电氢价（系数按用户指定）。'
                      '碳化利润（元/吨氢氧化锂）= 电碳价/1.16 − 碳化加工费/1.16 − 电氢价；'
                      '苛化利润（元/吨碳酸锂）= 电氢价/0.9 − 苛化加工费/0.9 − 电碳价。'
                      '利润率按「利润 ÷ 投入成本」：碳化 = 利润/(电碳/1.16+碳化费/1.16)，'
@@ -717,7 +720,7 @@ def build_ratio(ws_price, ws_cost):
                      '内外价差图用现货口径（中国-日韩电氢价差，源表 c12），历史完整，'
                      '其卡片表格末尾附盘面 LC/LH 06 合约收盘价与价差作参考。'
                      '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
-                     '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH（系数为单耗，用户指定）。'
+                     '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH×96%（系数 1.136 单耗×96% 折扣，用户指定）。'
                      '⚠️ LH 期货 2026-11-13 才上市，源表仅 11-13/16/17/18 四个交易日，'
                      '盘面价差图目前只有这 4 个点，随数据积累会更新。')}
 
