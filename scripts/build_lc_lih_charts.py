@@ -40,6 +40,9 @@ LIH_COEF = 1.136 * 0.96   # = 1.09056
 # 2026-12-02 用户要求：比价页(lc_lih_ratio)只保留 2024/2025/2026 三年。
 # 注意：这是比价页专属窗口，不要动全局 WEEK_YEARS（价格/产能/产量/库存页仍用近五年）。
 RATIO_YEARS = [2024, 2025, 2026]
+# 2026-12-02 用户要求：比价页加「盘面内外价差」= 广期所 LH − CME LTH 折算人民币。
+# CME LTH 结算快照存 data/cme_lth_settle.json（官网反爬，目前仅 11-30 一个交易日）。
+CME_JSON = os.path.join(DATA, 'cme_lth_settle.json')
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -606,6 +609,66 @@ def read_futures(ws):
     return out
 
 
+def read_fx(ws):
+    """价格表 N=c14 美元/人民币中间价 → {date: fx}；源表倒序，保留首次出现的较晚记录。"""
+    out = {}
+    for r in ws.iter_rows(min_row=5, values_only=True):
+        d = to_date(r[0]) if len(r) > 0 else None
+        if d is None or d.year < 2025:
+            continue
+        v = num(r[13]) if len(r) > 13 else None   # c14 (1-based) → idx 13
+        if v is not None and d not in out:
+            out[d] = v
+    return out
+
+
+def read_cme_settle():
+    """读 CME LTH 结算快照 JSON → (settle {date:{code:usd/kg}}, month_map {mo:code})。"""
+    if not os.path.exists(CME_JSON):
+        return {}, {}
+    with open(CME_JSON, encoding='utf-8') as f:
+        j = json.load(f)
+    settle = {to_date(d): {k: num(v) for k, v in row.items() if num(v) is not None}
+              for d, row in j.get('settle', {}).items()}
+    settle = {d: row for d, row in settle.items() if d is not None}
+    mmap = {str(k): v for k, v in j.get('month_map', {}).items()}
+    return settle, mmap
+
+
+def cme_cross_spread_chart(key, title, group, fut, fx, settle, mmap, nd=0):
+    """盘面内外价差：广期所 LH（元/吨）− CME LTH（美元/kg×汇率×1000，元/吨）。
+    横轴=合约月(6–11)，每个 CME 结算交易日一条线（当前仅 11-30 一个快照）。
+    只保留 LH 与汇率与 CME 三者都有数据的日期。"""
+    dates = sorted(set(settle) & set(fut) & set(fx))
+    if not dates:
+        return None
+    ser = []
+    for i, d in enumerate(dates):
+        row = [None] * 12
+        lh, rate = fut[d]['lh'], fx[d]
+        for mo in range(6, 12):
+            code = mmap.get(str(mo))
+            usd = settle[d].get(code) if code else None
+            if mo in lh and usd is not None:
+                row[mo - 1] = rnd(lh[mo] - usd * rate * 1000, nd)
+        st = series_style(i, len(dates))
+        ser.append({'name': d.strftime('%m-%d'), 'color': st['color'],
+                    'width': st['width'], 'dash': st['dash'],
+                    'marker': st['marker'], 'data': row})
+    lastd = dates[-1]
+    lh, rate, row = fut[lastd]['lh'], fx[lastd], settle[lastd]
+    labels, values = [], []
+    for mo in range(6, 12):
+        code = mmap.get(str(mo))
+        usd = row.get(code) if code else None
+        if mo in lh and usd is not None:
+            labels.append('%02d合约' % mo)
+            values.append(rnd(lh[mo] - usd * rate * 1000, nd))
+    tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': values}
+    return {'key': key, 'title': title, 'type': 'line', 'axis': 1,
+            'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
+
+
 def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
     """盘面价差：横轴=合约月(6–11)，每个交易日一条线（期限结构随时间移动）。
     mode='plain' → LC−LH；mode='eq' → LC−LIH_COEF×LH（LIH_COEF=1.136×96%，用户指定）。
@@ -669,6 +732,9 @@ def build_ratio(ws_price, ws_cost):
     cn_jp = read_series_ordered(ws_price, 'A', 'L')
     # 盘面价差：广期所 LC / LH 6–11 月合约（LH 仅 4 个交易日）
     fut = read_futures(ws_price)
+    # 盘面内外价差：汇率 + CME LTH 结算快照
+    fx = read_fx(ws_price)
+    cme_settle, cme_mmap = read_cme_settle()
 
     charts = [
         daily_chart(p + '-ratio', '电碳/电氢比价（日）', '电碳/电氢比价',
@@ -689,6 +755,8 @@ def build_ratio(ws_price, ws_cost):
                               '盘面碳氢价差跟踪', fut, 'plain', 0),
         contract_spread_chart(p + '-futeq', '盘面等锂量碳氢价差 LC−1.136×LH×96%（06–11合约，元/吨）',
                               '盘面碳氢价差跟踪', fut, 'eq', 0),
+        cme_cross_spread_chart(p + '-cme', '盘面内外价差 广期所LH−CME LTH折算（06–11合约，元/吨）',
+                               '氢氧化锂内外价差', fut, fx, cme_settle, cme_mmap, 0),
     ]
     charts = [c for c in charts if c]
 
@@ -725,7 +793,11 @@ def build_ratio(ws_price, ws_cost):
                      '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
                      '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH×96%（系数 1.136 单耗×96% 折扣，用户指定）。'
                      '⚠️ LH 期货 2026-11-13 才上市，源表仅 11-13/16/17/18 四个交易日，'
-                     '盘面价差图目前只有这 4 个点，随数据积累会更新。')}
+                     '盘面价差图目前只有这几个点，随数据积累会更新。'
+                     '盘面内外价差 = 广期所 LH 收盘价 − CME 氢氧化锂期货(LTH, CIF中日韩)结算价×美元人民币汇率×1000，'
+                     '按 2027 年同月配对（LH2706↔JUN27 … LH2711↔NOV27）；'
+                     '内盘来自源表、外盘为 CME 官网结算快照（官网反爬、无连续历史），'
+                     '当前仅 2026-11-30 一个交易日，快照存 data/cme_lth_settle.json，后续可追加。')}
 
 
 # ---------------------------------------------------------------- 写盘
