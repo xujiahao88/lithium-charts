@@ -798,19 +798,8 @@ def build_ratio(ws_price, ws_cost):
     ]
     charts = [c for c in charts if c]
 
-    # 内外价差图：在表格里补一行期货数字（LC/LH 06 合约收盘价与盘面价差）
-    for c in charts:
-        if c['key'] == p + '-cnjp' and fut:
-            lastd = max(fut)
-            lc, lh = fut[lastd]['lc'], fut[lastd]['lh']
-            lc6, lh6 = lc.get(6), lh.get(6)
-            t = c.get('table') or {}
-            t['labels'] = (t.get('labels') or []) + ['盘面LC06', '盘面LH06', '盘面LC−LH']
-            t['kinds'] = (t.get('kinds') or []) + ['val', 'val', 'delta']
-            t['values'] = (t.get('values') or []) + [
-                rnd(lc6, 0), rnd(lh6, 0),
-                rnd(lc6 - lh6, 0) if lc6 is not None and lh6 is not None else None]
-            c['table'] = t
+    # 2026-12-03 用户要求：内外价差·现货图卡片表格不再附盘面 LC06/LH06/LC−LH 三列（多余），
+    # 只保留本期/上期/环比/同比。
 
     # 第三条轴：盘面 06 合约时间序列的交易日标签（axes[2]，前端 axisTypes[2]='trade'）
     fut_trade_axis = [d.strftime('%m-%d') for d in sorted(fut)]
@@ -828,7 +817,7 @@ def build_ratio(ws_price, ws_cost):
                      '故利润图仅覆盖有加工费实测的 2024–2026 三年（不做外推），'
                      '2026-11 沿用 10 月加工费。比价页各日度图保留 2024–2026 三年。'
                      '内外价差图用现货口径（中国-日韩电氢价差，源表 c12），历史完整，'
-                     '其卡片表格末尾附盘面 LC/LH 06 合约收盘价与价差作参考。'
+                     '2026-12-03 用户要求卡片表格末尾不再附盘面 LC06/LH06/LC−LH 三列。'
                      '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
                      '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH。'
                      '2026-12-03 用户要求：盘面等锂量价差不乘 0.96（纯 1.136 单耗），现货价差仍为 1.136×96%。'
