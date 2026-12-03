@@ -207,6 +207,10 @@ for d in WEEK_AXIS:
 
 MONTH_AXIS = [str(i) for i in range(1, 13)]
 
+# 比价页盘面图专用月轴：LC/LH 与 CME LTH 只有 06–11 月合约，1–5 月及 12 月无数据。
+# 2026-12-03 用户要求把没有数据的月份从横坐标删除 → 只保留 6–11 月。
+FUT_MONTH_AXIS = [str(i) for i in range(6, 12)]
+
 # 日度季节轴：365 槽（基准年 2026 非闰年），每月 1 号打刻度
 DAY_AXIS = [datetime.date(BASE_YEAR, 1, 1) + datetime.timedelta(days=i)
             for i in range(365)]
@@ -646,13 +650,13 @@ def cme_cross_spread_chart(key, title, group, fut, fx, settle, mmap, nd=0):
         return None
     ser = []
     for i, d in enumerate(dates):
-        row = [None] * 12
+        row = [None] * len(FUT_MONTH_AXIS)
         lh, rate = fut[d]['lh'], fx[d]
         for mo in range(6, 12):
             code = mmap.get(str(mo))
             usd = settle[d].get(code) if code else None
             if mo in lh and usd is not None:
-                row[mo - 1] = rnd(lh[mo] - usd * rate * 1000, nd)
+                row[mo - 6] = rnd(lh[mo] - usd * rate * 1000, nd)
         st = series_style(i, len(dates))
         ser.append({'name': d.strftime('%m-%d'), 'color': st['color'],
                     'width': st['width'], 'dash': st['dash'],
@@ -680,11 +684,11 @@ def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
         return None
     ser = []
     for i, d in enumerate(dates):
-        row = [None] * 12
+        row = [None] * len(FUT_MONTH_AXIS)
         lc, lh = fut[d]['lc'], fut[d]['lh']
         for mo in range(6, 12):
             if mo in lc and mo in lh:
-                row[mo - 1] = rnd(lc[mo] - lh[mo] if mode == 'plain'
+                row[mo - 6] = rnd(lc[mo] - lh[mo] if mode == 'plain'
                                   else lc[mo] - LIH_COEF_FUT * lh[mo], nd)
         st = series_style(i, len(dates))
         ser.append({'name': d.strftime('%m-%d'), 'color': st['color'],
@@ -811,7 +815,7 @@ def build_ratio(ws_price, ws_cost):
     # 第三条轴：盘面 06 合约时间序列的交易日标签（axes[2]，前端 axisTypes[2]='trade'）
     fut_trade_axis = [d.strftime('%m-%d') for d in sorted(fut)]
     return {'id': p, 'name': '电氢电碳比价',
-            'axes': [DAY_LABEL, MONTH_AXIS, fut_trade_axis], 'axisType': 'date',
+            'axes': [DAY_LABEL, FUT_MONTH_AXIS, fut_trade_axis], 'axisType': 'date',
             'axisTypes': ['date', 'month', 'trade'],
             'dateTicks': DAY_TICKS, 'monthFirst': [],
             'asOf': max(px).strftime('%Y-%m-%d'), 'charts': charts,
@@ -828,6 +832,7 @@ def build_ratio(ws_price, ws_cost):
                      '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
                      '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH。'
                      '2026-12-03 用户要求：盘面等锂量价差不乘 0.96（纯 1.136 单耗），现货价差仍为 1.136×96%。'
+                     '盘面价差跟踪与内外价差三张图的横轴已去掉无数据的 1–5 月，只保留 6–11 合约月。'
                      '另新增 06 合约时间序列图（横轴交易日）：LC06−LH06 与 LC06−1.136×LH06。'
                      '⚠️ LH 期货 2026-11-13 才上市，盘面价差图仅有上市后的交易日，随数据积累更新。'
                      '盘面内外价差 = 广期所 LH 收盘价 − CME 氢氧化锂期货(LTH, CIF中日韩)结算价×美元人民币汇率×1000，'
