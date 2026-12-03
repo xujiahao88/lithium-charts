@@ -135,6 +135,7 @@
     var isDateAx = axType ? (axType === 'date') : !!S.dateAxis;
     var isMonthNum = axType ? (axType === 'month') : !!MONTH_NUM_AXIS[S.dsId];
     var isWeekCal = axType ? (axType === 'week') : !!MONTH_AXIS[S.dsId];
+    var isTradeAx = axType === 'trade';   // 盘面合约时间序列：交易日短轴，标签全显
     var monthFirst = (axType && axType !== 'week') ? null : S.monthFirst;
     var series = chart.series.filter(function (s) { return !S.hidden[s.name]; });
     var maxYear = series.length ? series[series.length - 1].name : '';
@@ -193,6 +194,7 @@
           fontSize: (isWeekCal || isMonthNum) ? 8 : 9, color: '#94a3b8',
           // 月度轴：横坐标显示「1月…12月」
           formatter: function (v) {
+            if (isTradeAx) return v;      // 交易日轴：原样显示 MM-DD
             if (isDateAx) {
               var dm = /^(\d{4})-(\d{2})-/.exec(v);
               if (dm) return dm[2] === '01' ? dm[1] : dm[2] + '月';
@@ -216,6 +218,7 @@
           //  · 连续日期轴（YYYY-MM-DD，日频序列）→ dateTicks 季度刻度
           //  · 日频季节性轴（MM-DD + monthFirst，如钢厂日接单）→ 每月首个交易日
           interval: function (i, v) {
+            if (isTradeAx) return true;   // 交易日轴：全部标签都显示
             if (isMonthNum) return true;
             if (isDateAx) return S.dateTicks ? (S.dateTicks.indexOf(i) >= 0) : (i === 0);
             if (monthFirst) return monthFirst.indexOf(v) >= 0;
