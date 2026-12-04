@@ -789,6 +789,57 @@ def c06_structure_chart(key, title, group, fut, nd=0):
             'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
 
 
+def cme_structure_chart(key, title, group, fut, fx, settle, mmap, nd=0):
+    """2026-12-04 用户要求：盘面内外价差也做成「等锂量那个样子」——
+    与 c06_structure_chart 同形态：横轴=月-日季节轴(axis=0)，
+    · 实线：06 合约盘面内外价差 LH06 − CME JUN27×汇率×1000，逐交易日按 月-日 落位。
+    · 虚线：最新交易日 6–11 月盘面内外价差期限结构，按合约月映射月中旬落位。
+    · 表格：保留 06 合约盘面内外价差的交易日序列。
+    """
+    dates = sorted(set(settle) & set(fut) & set(fx))
+    if not dates:
+        return None
+
+    def spread(d, mo):
+        code = mmap.get(str(mo))
+        usd = settle[d].get(code) if code else None
+        lh = fut[d]['lh'].get(mo)
+        rate = fx[d]
+        if usd is None or lh is None or rate is None:
+            return None
+        return rnd(lh - usd * rate * 1000, nd)
+
+    # 实线：06 合约逐交易日走势，按交易日 月-日 落到季节轴
+    solid = [None] * len(DAY_AXIS)
+    labels, row = [], []
+    for d in dates:
+        v = spread(d, 6)
+        md = d.strftime('%m-%d')
+        if v is not None and md in DAY_POS:
+            solid[DAY_POS[md]] = v
+        labels.append(md)
+        row.append(v)
+    if not any(v is not None for v in row):
+        return None
+    # 虚线：最新交易日 6–11 月期限结构，按合约月落到对应月 15 日
+    lastd = dates[-1]
+    dash = [None] * len(DAY_AXIS)
+    for mo in range(6, 12):
+        v = spread(lastd, mo)
+        md = '%02d-15' % mo
+        if v is not None and md in DAY_POS:
+            dash[DAY_POS[md]] = v
+    ser = [
+        {'name': '06合约盘面内外价差(LH06−CME JUN27折算)', 'color': '#FF0000', 'width': 2.2,
+         'dash': None, 'marker': True, 'data': solid},
+        {'name': '期限结构(%s, 6–11月)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
+         'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
+    ]
+    tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': row}
+    return {'key': key, 'title': title, 'type': 'line', 'axis': 0,
+            'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
+
+
 def build_ratio(ws_price, ws_cost):
     """日度比价 + 碳化/苛化利润 + 利润率（用户公式），全部日度季节图。"""
     p = 'lc_lih_ratio'
@@ -829,8 +880,10 @@ def build_ratio(ws_price, ws_cost):
         # ② 内外价差同行（现货 + 盘面）
         daily_chart(p + '-cnjp', '氢氧化锂内外价差·现货（日，元/吨）',
                     '氢氧化锂内外价差', cn_jp, 0, RATIO_YEARS),
-        cme_cross_spread_chart(p + '-cme', '盘面内外价差 广期所LH−CME LTH折算（06–11合约，元/吨）',
-                               '氢氧化锂内外价差', fut, fx, cme_settle, cme_mmap, 0),
+        # 2026-12-04 用户要求：盘面内外价差也做成「等锂量那个样子」——
+        # 月-日季节轴 + 实线 06 合约逐日走势 + 虚线最新日 6–11 月结构（原 3 条期限结构线弃用）。
+        cme_structure_chart(p + '-cme', '盘面内外价差·季节图 06合约 + 6–11月结构（日，元/吨）',
+                            '氢氧化锂内外价差', fut, fx, cme_settle, cme_mmap, 0),
         # ④ 碳化/苛化利润同行
         daily_chart(p + '-carb', '碳化利润（日，元/吨氢氧化锂）', '碳化利润 / 苛化利润',
                     carb, 0, RATIO_YEARS),
@@ -871,6 +924,9 @@ def build_ratio(ws_price, ws_cost):
                      '盘面内外价差 = 广期所 LH 收盘价 − CME 氢氧化锂期货(LTH, CIF中日韩)结算价×美元人民币汇率×1000，'
                      '按 2027 年同月配对（LH2706↔JUN27 … LH2711↔NOV27）；'
                      '内盘来自源表、外盘为 CME 官网结算价（脚本 scripts/fetch_cme_settle.py 抓取，存 data/cme_lth_settle.json）。'
+                     '2026-12-04 用户要求盘面内外价差也做成与 06 等锂量季节图同形态：横轴月-日季节轴，'
+                     '实线为 06 合约盘面内外价差逐交易日走势，虚线为最新交易日 6–11 月期限结构；'
+                     '原按交易日分三条的期限结构线弃用。'
                      'CME 结算价按 T+1 发布，北京时间 D 日白天可见的最新结算交易日为 D-1，故外盘线通常比内盘晚一天。')}
 
 
