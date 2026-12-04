@@ -675,11 +675,14 @@ def cme_cross_spread_chart(key, title, group, fut, fx, settle, mmap, nd=0):
             'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
 
 
-def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None):
+def contract_spread_chart(key, title, group, fut, mode, nd=0, y_range=None, only_latest=False):
     """盘面价差：横轴=合约月(6–11)，每个交易日一条线（期限结构随时间移动）。
     mode='plain' → LC−LH；mode='eq' → LC−LIH_COEF_FUT×LH（盘面等锂量，纯 1.136，不乘 0.96）。
+    only_latest=True → 只画最新交易日一条线（用户 2026-12-04 要求"结构只保留最新日期"）。
     """
     dates = sorted(fut)
+    if only_latest:
+        dates = dates[-1:]
     if not dates:
         return None
     ser = []
@@ -743,6 +746,43 @@ def contract06_timeseries_chart(key, title, group, fut, mode, nd=0, y_range=None
     return out
 
 
+def c06_structure_chart(key, title, group, fut, nd=0):
+    """2026-12-04 用户要求：06季节图，横轴 1–12 月（完整月轴）。
+    · 实线：最新交易日 06 合约等锂量价差 LC06−1.136×LH06，落在 6 月位置（单点带 marker）。
+    · 虚线：最新交易日的期限结构 LC−1.136×LH，6–11 月（"6-11月搞一个虚线的结构"）。
+    · 表格：保留 06 合约等锂量价差的交易日时间序列（不丢历史）。
+    """
+    dates = sorted(fut)
+    if not dates:
+        return None
+    lastd = dates[-1]
+    lc6, lh6 = fut[lastd]['lc'].get(6), fut[lastd]['lh'].get(6)
+    if lc6 is None or lh6 is None:
+        return None
+    eq6 = rnd(lc6 - LIH_COEF_FUT * lh6, nd)
+    solid = [None] * 12
+    solid[5] = eq6                     # 6 月位置：06 合约最新等锂量价差
+    dash = [None] * 12
+    lc, lh = fut[lastd]['lc'], fut[lastd]['lh']
+    for mo in range(6, 12):
+        if mo in lc and mo in lh:
+            dash[mo - 1] = rnd(lc[mo] - LIH_COEF_FUT * lh[mo], nd)
+    ser = [
+        {'name': '06合约等锂量(最新)', 'color': '#FF0000', 'width': 2.2,
+         'dash': None, 'marker': True, 'data': solid},
+        {'name': '期限结构(%s)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
+         'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
+    ]
+    labels, row = [], []
+    for d in dates:
+        a, b = fut[d]['lc'].get(6), fut[d]['lh'].get(6)
+        labels.append(d.strftime('%m-%d'))
+        row.append(rnd(a - LIH_COEF_FUT * b, nd) if a is not None and b is not None else None)
+    tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': row}
+    return {'key': key, 'title': title, 'type': 'line', 'axis': 2,
+            'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
+
+
 def build_ratio(ws_price, ws_cost):
     """日度比价 + 碳化/苛化利润 + 利润率（用户公式），全部日度季节图。"""
     p = 'lc_lih_ratio'
@@ -772,58 +812,56 @@ def build_ratio(ws_price, ws_cost):
     cme_settle, cme_mmap = read_cme_settle()
 
     charts = [
-        # 2026-12-03 用户要求：第一行与第三行互换 → 06合约时间序列置顶（横轴交易日，等锂量不乘0.96）
-        contract06_timeseries_chart(p + '-c06plain', '06合约碳氢价差 LC06−LH06（日，元/吨）',
-                                    '06合约价差（时间序列）', fut, 'plain', 0),
-        contract06_timeseries_chart(p + '-c06eq', '06合约等锂量价差 LC06−1.136×LH06（日，元/吨）',
-                                    '06合约价差（时间序列）', fut, 'eq', 0),
-        contract_spread_chart(p + '-futspread', '盘面碳氢价差 LC−LH（06–11合约，元/吨）',
-                              '盘面碳氢价差跟踪', fut, 'plain', 0),
-        contract_spread_chart(p + '-futeq', '盘面等锂量碳氢价差 LC−1.136×LH（06–11合约，元/吨）',
-                              '盘面碳氢价差跟踪', fut, 'eq', 0),
-        # 内外价差移到第三行：现货内外价差与盘面内外价差同组相邻 → 渲染时同一行
+        # 2026-12-04 用户要求重构：只保留等锂量口径。
+        # ① 06季节图置顶：横轴 1–12 月，实线=06合约最新等锂量价差(6月点)，
+        #    虚线=最新日期 6–11 月期限结构。
+        c06_structure_chart(p + '-c06struct', '06合约等锂量价差·季节图（1–12月，元/吨）',
+                            '06合约等锂量价差（季节图）', fut, 0),
+        # ② 等锂量价差同一行：左=现货，右=盘面；盘面结构只保留最新日期一条线。
+        daily_chart(p + '-spread', '现货等锂量价差 碳酸锂−1.136×氢氧化锂×96%（日，元/吨）',
+                    '等锂量价差（现货 / 盘面）', spread, 0, RATIO_YEARS, y_range=(-20000, 10000)),
+        contract_spread_chart(p + '-futeq', '盘面等锂量价差 LC−1.136×LH（最新日，06–11合约，元/吨）',
+                              '等锂量价差（现货 / 盘面）', fut, 'eq', 0, only_latest=True),
+        # ③ 内外价差同行（现货 + 盘面）
         daily_chart(p + '-cnjp', '氢氧化锂内外价差·现货（日，元/吨）',
                     '氢氧化锂内外价差', cn_jp, 0, RATIO_YEARS),
         cme_cross_spread_chart(p + '-cme', '盘面内外价差 广期所LH−CME LTH折算（06–11合约，元/吨）',
                                '氢氧化锂内外价差', fut, fx, cme_settle, cme_mmap, 0),
-        daily_chart(p + '-ratio', '电碳/电氢比价（日）', '电碳/电氢比价',
-                    ratio, 3, RATIO_YEARS, y_range=(0.9, 1.3)),
-        daily_chart(p + '-spread', '碳酸锂 − 1.136×氢氧化锂×96%（日，元/吨）', '电碳/电氢比价',
-                    spread, 0, RATIO_YEARS, y_range=(-20000, 10000)),
+        # ④ 碳化/苛化利润同行
         daily_chart(p + '-carb', '碳化利润（日，元/吨氢氧化锂）', '碳化利润 / 苛化利润',
                     carb, 0, RATIO_YEARS),
         daily_chart(p + '-caust', '苛化利润（日，元/吨碳酸锂）', '碳化利润 / 苛化利润',
                     caust, 0, RATIO_YEARS),
-        # 2026-12-03 用户要求：去掉碳化/苛化利润率两张图（保留利润图）。
+        # 2026-12-04 用户要求删除：电碳/电氢比价(ratio)、盘面碳氢价差 LC−LH(futspread)、
+        # 06合约碳氢价差 LC06−LH06(c06plain)、06合约等锂量时间序列(c06eq，已被季节图替代)。
+        # 2026-12-03 已删：碳化/苛化利润率两张图。
     ]
     charts = [c for c in charts if c]
 
     # 2026-12-03 用户要求：内外价差·现货图卡片表格不再附盘面 LC06/LH06/LC−LH 三列（多余），
     # 只保留本期/上期/环比/同比。
 
-    # 第三条轴：盘面 06 合约时间序列的交易日标签（axes[2]，前端 axisTypes[2]='trade'）
-    fut_trade_axis = [d.strftime('%m-%d') for d in sorted(fut)]
+    # 2026-12-04 重构：轴位 0=日度季节轴(365槽) 1=盘面6–11合约月轴 2=06季节图1–12月轴。
+    month12_axis = MONTH_AXIS
     return {'id': p, 'name': '电氢电碳比价',
-            'axes': [DAY_LABEL, FUT_MONTH_AXIS, fut_trade_axis], 'axisType': 'date',
-            'axisTypes': ['date', 'month', 'trade'],
+            'axes': [DAY_LABEL, FUT_MONTH_AXIS, month12_axis], 'axisType': 'date',
+            'axisTypes': ['date', 'month', 'month'],
             'dateTicks': DAY_TICKS, 'monthFirst': [],
             'asOf': max(px).strftime('%Y-%m-%d'), 'charts': charts,
             'note': ('日度数据，近三年 2024–2026，按 月-日 对齐叠加。'
-                     '比价 = 电碳价 ÷ 电氢价；碳酸锂 − 1.136×氢氧化锂×96% = 电碳价 − 1.136×0.96×电氢价（系数按用户指定）。'
+                     '2026-12-04 用户要求重构：只保留等锂量口径，删去「电碳/电氢比价」、'
+                     '「盘面碳氢价差 LC−LH」与「06合约 LC06−LH06」三张图。'
+                     '现货等锂量价差（左）与盘面等锂量价差（右）同一行；'
+                     '现货 = 碳酸锂 − 1.136×氢氧化锂×96%（电碳价 − 1.136×0.96×电氢价，系数按用户指定）；'
+                     '盘面 = LC − 1.136×LH（纯 1.136 单耗，不乘 0.96），只画最新交易日一条期限结构线。'
+                     '06 季节图横轴 1–12 月：实线为最新交易日 LC06−1.136×LH06（落在 6 月位置），'
+                     '虚线为最新交易日 6–11 月等锂量期限结构；卡片表格保留 06 合约价差的交易日序列。'
                      '碳化利润（元/吨氢氧化锂）= 电碳价/1.16 − 碳化加工费/1.16 − 电氢价；'
                      '苛化利润（元/吨碳酸锂）= 电氢价/0.9 − 苛化加工费/0.9 − 电碳价。'
-                     '2026-12-03 用户要求去掉碳化/苛化利润率图，仅保留利润图。'
                      '加工费为月频、按最近一期前推到日度；源表自 2023-12 起，'
-                     '故利润图仅覆盖有加工费实测的 2024–2026 三年（不做外推），'
-                     '2026-11 沿用 10 月加工费。比价页各日度图保留 2024–2026 三年。'
-                     '内外价差图用现货口径（中国-日韩电氢价差，源表 c12），历史完整，'
-                     '2026-12-03 用户要求卡片表格末尾不再附盘面 LC06/LH06/LC−LH 三列。'
-                     '盘面价差跟踪为广期所碳酸锂(LC)与氢氧化锂(LH) 06–11 月合约收盘价，'
-                     '横轴为合约月、每个交易日一条线：LC−LH 与 LC−1.136×LH。'
-                     '2026-12-03 用户要求：盘面等锂量价差不乘 0.96（纯 1.136 单耗），现货价差仍为 1.136×96%。'
-                     '盘面价差跟踪与内外价差三张图的横轴已去掉无数据的 1–5 月，只保留 6–11 合约月。'
-                     '另新增 06 合约时间序列图（横轴交易日）：LC06−LH06 与 LC06−1.136×LH06。'
-                     '⚠️ LH 期货 2026-11-13 才上市，盘面价差图仅有上市后的交易日，随数据积累更新。'
+                     '故利润图仅覆盖有加工费实测的 2024–2026 三年（不做外推），2026-11 沿用 10 月加工费。'
+                     '内外价差图用现货口径（中国-日韩电氢价差，源表 c12），历史完整。'
+                     '⚠️ LH 期货 2026-11-13 才上市，盘面图仅有上市后的交易日，随数据积累更新。'
                      '盘面内外价差 = 广期所 LH 收盘价 − CME 氢氧化锂期货(LTH, CIF中日韩)结算价×美元人民币汇率×1000，'
                      '按 2027 年同月配对（LH2706↔JUN27 … LH2711↔NOV27）；'
                      '内盘来自源表、外盘为 CME 官网结算价（脚本 scripts/fetch_cme_settle.py 抓取，存 data/cme_lth_settle.json）。'
