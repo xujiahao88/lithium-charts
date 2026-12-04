@@ -747,39 +747,45 @@ def contract06_timeseries_chart(key, title, group, fut, mode, nd=0, y_range=None
 
 
 def c06_structure_chart(key, title, group, fut, nd=0):
-    """2026-12-04 用户要求：06季节图，横轴 1–12 月（完整月轴）。
-    · 实线：最新交易日 06 合约等锂量价差 LC06−1.136×LH06，落在 6 月位置（单点带 marker）。
-    · 虚线：最新交易日的期限结构 LC−1.136×LH，6–11 月（"6-11月搞一个虚线的结构"）。
+    """2026-12-04 用户再澄清：06合约等锂量"季节图"，横轴=月-日季节轴(365槽，与现货季节图一致)。
+    即"06合约等锂量季节图" + "6–11月等锂量结构图"两张并一张：
+    · 实线：06合约等锂量价差 LC06−1.136×LH06，逐交易日按其 月-日 落位，一条线串起所有交易日。
+    · 虚线：最新交易日的 6–11 月期限结构 LC−1.136×LH，按合约月映射到对应月中旬(15日)落位。
     · 表格：保留 06 合约等锂量价差的交易日时间序列（不丢历史）。
     """
     dates = sorted(fut)
     if not dates:
         return None
-    lastd = dates[-1]
-    lc6, lh6 = fut[lastd]['lc'].get(6), fut[lastd]['lh'].get(6)
-    if lc6 is None or lh6 is None:
-        return None
-    eq6 = rnd(lc6 - LIH_COEF_FUT * lh6, nd)
-    solid = [None] * 12
-    solid[5] = eq6                     # 6 月位置：06 合约最新等锂量价差
-    dash = [None] * 12
-    lc, lh = fut[lastd]['lc'], fut[lastd]['lh']
-    for mo in range(6, 12):
-        if mo in lc and mo in lh:
-            dash[mo - 1] = rnd(lc[mo] - LIH_COEF_FUT * lh[mo], nd)
-    ser = [
-        {'name': '06合约等锂量(最新)', 'color': '#FF0000', 'width': 2.2,
-         'dash': None, 'marker': True, 'data': solid},
-        {'name': '期限结构(%s)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
-         'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
-    ]
+    # 实线：06合约等锂量逐交易日走势，按交易日 月-日 落到季节轴
+    solid = [None] * len(DAY_AXIS)
     labels, row = [], []
     for d in dates:
         a, b = fut[d]['lc'].get(6), fut[d]['lh'].get(6)
-        labels.append(d.strftime('%m-%d'))
-        row.append(rnd(a - LIH_COEF_FUT * b, nd) if a is not None and b is not None else None)
+        v = rnd(a - LIH_COEF_FUT * b, nd) if a is not None and b is not None else None
+        md = d.strftime('%m-%d')
+        if v is not None and md in DAY_POS:
+            solid[DAY_POS[md]] = v
+        labels.append(md)
+        row.append(v)
+    if not any(v is not None for v in row):
+        return None
+    # 虚线：最新交易日 6–11 月期限结构，按合约月落到对应月 15 日
+    lastd = dates[-1]
+    lc, lh = fut[lastd]['lc'], fut[lastd]['lh']
+    dash = [None] * len(DAY_AXIS)
+    for mo in range(6, 12):
+        if mo in lc and mo in lh:
+            md = '%02d-15' % mo
+            if md in DAY_POS:
+                dash[DAY_POS[md]] = rnd(lc[mo] - LIH_COEF_FUT * lh[mo], nd)
+    ser = [
+        {'name': '06合约等锂量(LC06−1.136×LH06)', 'color': '#FF0000', 'width': 2.2,
+         'dash': None, 'marker': True, 'data': solid},
+        {'name': '期限结构(%s, 6–11月)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
+         'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
+    ]
     tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': row}
-    return {'key': key, 'title': title, 'type': 'line', 'axis': 2,
+    return {'key': key, 'title': title, 'type': 'line', 'axis': 0,
             'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
 
 
@@ -813,9 +819,9 @@ def build_ratio(ws_price, ws_cost):
 
     charts = [
         # 2026-12-04 用户要求重构：只保留等锂量口径。
-        # ① 06季节图置顶：横轴 1–12 月，实线=06合约最新等锂量价差(6月点)，
-        #    虚线=最新日期 6–11 月期限结构。
-        c06_structure_chart(p + '-c06struct', '06合约等锂量价差·季节图（1–12月，元/吨）',
+        # ① 06季节图置顶（两图并一张）：横轴=月-日季节轴，实线=06合约等锂量逐交易日走势，
+        #    虚线=最新日期 6–11 月等锂量期限结构（按合约月落到对应月中旬）。
+        c06_structure_chart(p + '-c06struct', '06合约等锂量价差·季节图 + 6–11月结构（日，元/吨）',
                             '06合约等锂量价差（季节图）', fut, 0),
         # ② 等锂量价差同一行：左=现货，右=盘面；盘面结构只保留最新日期一条线。
         daily_chart(p + '-spread', '现货等锂量价差 碳酸锂−1.136×氢氧化锂×96%（日，元/吨）',
@@ -854,8 +860,9 @@ def build_ratio(ws_price, ws_cost):
                      '现货等锂量价差（左）与盘面等锂量价差（右）同一行；'
                      '现货 = 碳酸锂 − 1.136×氢氧化锂×96%（电碳价 − 1.136×0.96×电氢价，系数按用户指定）；'
                      '盘面 = LC − 1.136×LH（纯 1.136 单耗，不乘 0.96），只画最新交易日一条期限结构线。'
-                     '06 季节图横轴 1–12 月：实线为最新交易日 LC06−1.136×LH06（落在 6 月位置），'
-                     '虚线为最新交易日 6–11 月等锂量期限结构；卡片表格保留 06 合约价差的交易日序列。'
+                     '06 季节图（两图并一张）：横轴为月-日季节轴，实线为 06 合约等锂量 LC06−1.136×LH06 '
+                     '逐交易日走势，虚线为最新交易日 6–11 月等锂量期限结构（按合约月落在对应月中旬）；'
+                     '卡片表格保留 06 合约价差的交易日序列。'
                      '碳化利润（元/吨氢氧化锂）= 电碳价/1.16 − 碳化加工费/1.16 − 电氢价；'
                      '苛化利润（元/吨碳酸锂）= 电氢价/0.9 − 苛化加工费/0.9 − 电碳价。'
                      '加工费为月频、按最近一期前推到日度；源表自 2023-12 起，'
