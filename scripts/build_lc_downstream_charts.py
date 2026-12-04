@@ -430,7 +430,13 @@ def write_all(dss, stamp):
         if did in known or did in ORDER:
             continue
         with open(os.path.join(DATA, fn), encoding='utf-8') as f:
-            all_ds.append(json.load(f))
+            obj = json.load(f)
+        # 2026-12-04：data/ 下还有 cme_lth_settle.json / cme_lth_raw_*.json 等非 dataset
+        # 文件（无 id/charts），若一并 append 会在 meta 构建时 KeyError:'id' 堵死整条流水线。
+        if not isinstance(obj, dict) or 'id' not in obj or 'charts' not in obj:
+            print('[skip] %s 非 dataset（无 id/charts）' % fn)
+            continue
+        all_ds.append(obj)
 
     with open(os.path.join(DATA, 'data.js'), 'w', encoding='utf-8') as f:
         f.write('// 自动生成，勿手改。build_lc_downstream_charts.py @ %s\n' % stamp)

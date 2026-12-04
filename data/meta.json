@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T16:37:23",
+ "updated": "2026-12-04T09:20:00",
  "datasets": [
   {
    "id": "lc_inv",
@@ -29,7 +29,7 @@
    "id": "lc_order",
    "name": "新能源车订单",
    "charts": 18,
-   "asOf": "2026-11-22"
+   "asOf": "2026-11-29"
   },
   {
    "id": "lc_chile_ship",
