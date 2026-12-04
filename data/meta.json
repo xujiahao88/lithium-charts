@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-04T10:01:00",
+ "updated": "2026-12-04T11:02:39",
  "datasets": [
   {
    "id": "lc_inv",
@@ -70,7 +70,7 @@
   {
    "id": "lc_lih_ratio",
    "name": "电氢电碳比价",
-   "charts": 7,
+   "charts": 6,
    "asOf": "2026-12-03"
   },
   {
