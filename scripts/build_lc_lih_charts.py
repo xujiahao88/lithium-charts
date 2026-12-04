@@ -784,6 +784,8 @@ def c06_structure_chart(key, title, group, fut, nd=0):
         {'name': '期限结构(%s, 6–11月)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
          'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
     ]
+    # 2026-12-04 用户要求：卡片下方交易日表格倒序（最新日期排最前）；图线落位用 DAY_POS 不受影响
+    labels, row = labels[::-1], row[::-1]
     tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': row}
     return {'key': key, 'title': title, 'type': 'line', 'axis': 0,
             'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
@@ -835,6 +837,8 @@ def cme_structure_chart(key, title, group, fut, fx, settle, mmap, nd=0):
         {'name': '期限结构(%s, 6–11月)' % lastd.strftime('%m-%d'), 'color': '#0070C0',
          'width': 1.8, 'dash': 'dash', 'marker': True, 'data': dash},
     ]
+    # 2026-12-04 用户要求：卡片下方交易日表格倒序（最新日期排最前）；图线落位用 DAY_POS 不受影响
+    labels, row = labels[::-1], row[::-1]
     tbl = {'labels': labels, 'kinds': ['val'] * len(labels), 'values': row}
     return {'key': key, 'title': title, 'type': 'line', 'axis': 0,
             'group': group, 'series': ser, 'fmt': 'v', 'nd': nd, 'table': tbl}
