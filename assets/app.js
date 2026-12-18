@@ -23,7 +23,7 @@
   var GRID_COLS = { psi_plan: 3, daiguan: 3, chugang: 3, export_variety: 3, export_country: 3, mill_order: 3, biaowai: 3, variety_demand: 3, variety_inventory: 3, lc_inv: 4, lc_output: 3, lc_cathode: 2, lc_cell: 3, lc_order: 3, lc_ore_ship: 4, lc_chile_ship: 4, lc_ore_inv: 3, lc_sched: 2, lc_sched_bat: 3, lc_sched_pos: 3, lc_sched_lc: 4, lc_sched_co: 3, lc_lih_price: 3, lc_lih_capacity: 3, lc_lih_output: 3, lc_lih_inventory: 3, lc_lih_cost: 3, lc_lih_ratio: 2 };
 
   // 嵌入式数据集：本站（碳酸锂）暂无
-  var EMBED_DATASETS = [];
+  var EMBED_DATASETS = [{ id: 'balance', name: '平衡表', src: 'balance.html', asOf: '见页内各项日期' }];
 
   // 外链数据集：本站（碳酸锂）暂无
   var LINK_DATASETS = [];
@@ -657,7 +657,7 @@
       fr.className = 'embed-frame';
       fr.setAttribute('scrolling', 'no');
       fr.onload = function () { fitEmbedHeight(fr); };
-      fr.src = ds.embed;
+      fr.src = ds.embed + (ds.id === 'balance' ? '?v=' + Math.floor(Date.now()/600000) : '');
       main.appendChild(fr);
       S.years = [];
       renderYearToggles();
@@ -862,7 +862,7 @@
       EMBED_DATASETS.forEach(function (e) {
         var exists = S.data.datasets.some(function (d) { return d.id === e.id; });
         if (!exists) {
-          S.data.datasets.push({ id: e.id, name: e.name, charts: [], embed: e.src, asOf: e.asOf });
+          S.data.datasets.splice(1, 0, { id: e.id, name: e.name, charts: [], embed: e.src, asOf: e.asOf });
         }
       });
       // 注入外链数据集（只加 tab 入口，页面本身在外部网址）
@@ -880,7 +880,7 @@
       var stamp = isNaN(d) ? S.data.updated : d.toLocaleString('zh-CN', { hour12: false });
       var parts = S.data.datasets.map(function (x) {
         if (x.link) return x.name + '（外链 · 至 ' + x.asOf + '）';
-        return x.embed ? (x.name + '（至 ' + x.asOf + '）')
+        return x.embed ? (x.name + (x.id === 'balance' ? '（见页内日期）' : '（至 ' + x.asOf + '）'))
                        : (x.name + ' ' + x.charts.length + ' 图（至 ' + x.asOf + '）');
       });
       $('sub').textContent = '数据更新 ' + stamp + ' · ' + parts.join(' ｜ ');
