@@ -3,7 +3,7 @@
   "url": "https://www.cmegroup.com/markets/metals/battery-metals/lithium-hydroxide-cif-cjk-fastmarkets.settlements.html",
   "globex": "LTH",
   "unit": "USD/kg",
-  "fetched": "2026-12-18T20:01:43",
+  "fetched": "2026-12-21T07:03:12",
   "note": "CME LTH 为现金结算期货，结算基准=Fastmarkets 月度评估价算术平均，成交量极低。2026-12-03 通过系统 Chrome + CDP 强制 HTTP/1.1（--disable-http2 --disable-quic）成功抓取 CME 官方结算页，得到 5 个交易日（11/24、11/25、11/27、11/30、12/01）日度结算价；其中 11/30 六合约值与原快照逐个一致，口径已交叉验证。合约按 2027 年同月与广期所 LH 06-11 合约配对（LH2706↔JUN27 ... LH2711↔NOV27）。后续可用 scratch_cdp.py 增量追加交易日。",
   "month_map": {
     "6": "JUN27",
@@ -141,7 +141,23 @@
       "SEP27": 12.75,
       "OCT27": 12.8,
       "NOV27": 12.85
+    },
+    "2026-12-18": {
+      "JUN27": 12.9,
+      "JUL27": 13.1,
+      "AUG27": 13.13,
+      "SEP27": 13.15,
+      "OCT27": 13.35,
+      "NOV27": 13.4
+    },
+    "2026-12-17": {
+      "JUN27": 12.69,
+      "JUL27": 12.8,
+      "AUG27": 12.83,
+      "SEP27": 12.85,
+      "OCT27": 13.05,
+      "NOV27": 13.1
     }
   },
-  "lastUpdated": "17 Dec 2026 07:22:40 PM CT."
+  "lastUpdated": "20 Dec 2026 12:31:44 PM CT."
 }
