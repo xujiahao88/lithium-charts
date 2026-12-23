@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-23T07:09:11",
+ "updated": "2026-12-24T07:08:46",
  "datasets": [
   {
    "id": "lc_inv",
@@ -47,7 +47,7 @@
    "id": "lc_lih_cost",
    "name": "氢氧化锂成本利润",
    "charts": 10,
-   "asOf": "2026-12-22"
+   "asOf": "2026-12-23"
   },
   {
    "id": "lc_lih_inventory",
@@ -65,13 +65,13 @@
    "id": "lc_lih_price",
    "name": "氢氧化锂价格",
    "charts": 6,
-   "asOf": "2026-12-22"
+   "asOf": "2026-12-23"
   },
   {
    "id": "lc_lih_ratio",
    "name": "电氢电碳比价",
    "charts": 6,
-   "asOf": "2026-12-22"
+   "asOf": "2026-12-23"
   },
   {
    "id": "lc_ore_inv",
