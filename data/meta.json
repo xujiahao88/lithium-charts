@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25T19:31:01",
+ "updated": "2026-12-25T20:01:13",
  "datasets": [
   {
    "id": "lc_inv",
@@ -11,19 +11,19 @@
    "id": "lc_output",
    "name": "碳酸锂产量",
    "charts": 5,
-   "asOf": "2026-12-24"
+   "asOf": "2026-10-15"
   },
   {
    "id": "lc_cathode",
    "name": "正极材料",
    "charts": 4,
-   "asOf": "2026-12-24"
+   "asOf": "2026-10-15"
   },
   {
    "id": "lc_cell",
    "name": "动力电芯",
    "charts": 3,
-   "asOf": "2026-12-25"
+   "asOf": "2026-10-16"
   },
   {
    "id": "lc_order",
@@ -47,7 +47,7 @@
    "id": "lc_lih_cost",
    "name": "氢氧化锂成本利润",
    "charts": 10,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-25"
   },
   {
    "id": "lc_lih_inventory",
@@ -65,13 +65,13 @@
    "id": "lc_lih_price",
    "name": "氢氧化锂价格",
    "charts": 6,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-25"
   },
   {
    "id": "lc_lih_ratio",
    "name": "电氢电碳比价",
    "charts": 6,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-25"
   },
   {
    "id": "lc_ore_inv",
