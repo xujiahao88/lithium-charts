@@ -86,7 +86,9 @@ def iso_key(d):
 def iso_slot(d):
     iy, iw, _ = d.isocalendar()
     try:
-        return datetime.date.fromisocalendar(BASE_YEAR, iw, 4)
+        # BASE_YEAR 可能有 53 个 ISO 周（如 2026），此时 fromisocalendar 不抛异常，
+        # 但 WEEK_AXIS 只有 52 槽 → 按设计把第 53 周退到第 52 周，避免 WEEK_POS KeyError。
+        return datetime.date.fromisocalendar(BASE_YEAR, min(iw, 52), 4)
     except ValueError:
         return datetime.date.fromisocalendar(BASE_YEAR, 52, 4)
 
