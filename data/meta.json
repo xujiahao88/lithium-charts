@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T07:04:04",
+ "updated": "2026-12-29T09:46:46",
  "datasets": [
   {
    "id": "lc_inv",
@@ -11,19 +11,19 @@
    "id": "lc_output",
    "name": "碳酸锂产量",
    "charts": 5,
-   "asOf": "2026-12-24"
+   "asOf": "2026-10-15"
   },
   {
    "id": "lc_cathode",
    "name": "正极材料",
    "charts": 4,
-   "asOf": "2026-12-24"
+   "asOf": "2026-10-15"
   },
   {
    "id": "lc_cell",
    "name": "动力电芯",
    "charts": 3,
-   "asOf": "2026-12-25"
+   "asOf": "2026-10-16"
   },
   {
    "id": "lc_order",
@@ -89,31 +89,31 @@
    "id": "lc_sched",
    "name": "下游排产",
    "charts": 4,
-   "asOf": "2026-12-01"
+   "asOf": "2027-01-01"
   },
   {
    "id": "lc_sched_bat",
    "name": "电池分企业",
    "charts": 6,
-   "asOf": "2026-12-01"
-  },
-  {
-   "id": "lc_sched_co",
-   "name": "其他材料",
-   "charts": 9,
-   "asOf": "2026-12-01"
-  },
-  {
-   "id": "lc_sched_lc",
-   "name": "碳酸锂分企业",
-   "charts": 11,
-   "asOf": "2026-12-01"
+   "asOf": "2027-01-01"
   },
   {
    "id": "lc_sched_pos",
    "name": "正极分企业",
    "charts": 17,
-   "asOf": "2026-12-01"
+   "asOf": "2027-01-01"
+  },
+  {
+   "id": "lc_sched_lc",
+   "name": "碳酸锂分企业",
+   "charts": 11,
+   "asOf": "2027-01-01"
+  },
+  {
+   "id": "lc_sched_co",
+   "name": "其他材料",
+   "charts": 9,
+   "asOf": "2027-01-01"
   }
  ]
 }
