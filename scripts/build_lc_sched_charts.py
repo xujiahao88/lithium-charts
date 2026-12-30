@@ -76,8 +76,26 @@ def _seq(a, b):
 
 
 MONTHS = _seq(M_START, M_END)
-YEARS = (2024, 2025, 2026)
-COLOR = {'2024': '#A5A5A5', '2025': '#0070C0', '2026': '#FF0000'}
+YEARS = (2024, 2025, 2026, 2027)
+# 配色（2026-12-29 用户定稿）：按「距最新年的位次」滚动——最新年永远红色（进行中、圆点标记），
+# 依次 深蓝 → 浅蓝 → 灰；第 5 老及更老 = 黑色虚线（明年 2028 进来后 2024 自动变黑虚线）。
+LATEST = 2027
+RANK_COLOR = {1: '#FF0000', 2: '#1f4e8c', 3: '#00B0F0', 4: '#A5A5A5'}
+OLD_COLOR, OLD_DASH = '#000000', 'dash'
+
+
+def color_of(y):
+    return RANK_COLOR.get(LATEST - y + 1, OLD_COLOR)
+
+
+def dash_of(y):
+    return OLD_DASH if (LATEST - y + 1) >= 5 else 'solid'
+
+
+COLOR = {'%d' % y: color_of(y) for y in YEARS}
+DASH_BY_YEAR = {'%d' % y: dash_of(y) for y in YEARS}
+# 2027-01 起进入新周期：readdata-15 含 1 月排产计划，单点也必须带圆点标记才可见
+# （2026-12-29 用户问「为什么季节图上 27 年的没显示」，根因即 YEARS 硬编码三年）
 NUM_RE = re.compile(r'([\d.]+)\s*三元')
 LFP_RE = re.compile(r'([\d.]+)\s*铁锂')
 
@@ -157,14 +175,17 @@ def by_year(md, year):
     return out
 
 
-def ser(name, data, marker='none', width=1.5, dash='solid'):
-    return {'name': name, 'color': COLOR[name], 'width': width, 'dash': dash,
+def ser(name, data, marker='none', width=1.5, dash=None):
+    return {'name': name, 'color': COLOR[name], 'width': width,
+            'dash': DASH_BY_YEAR.get(name, dash or 'solid'),
             'smooth': False, 'marker': marker, 'data': data}
 
 
-def yrs_series(md, nd, marker_year=2026, years=YEARS):
+def yrs_series(md, nd, marker_year=None, years=YEARS):
+    my = marker_year or LATEST   # 最新年（进行中）带圆点标记
     return [ser('%d' % y, [rnd(v, nd) for v in by_year(md, y)],
-                marker='circle' if y == marker_year else 'none') for y in years]
+                marker='circle' if y == my else 'none',
+                width=2.5 if y == my else 1.5) for y in years]
 
 
 def chart(key, title, group, series, nd, unit='', sub=None, tbl=None):
@@ -778,7 +799,45 @@ def main():
     print('readdata：碳酸锂 %d 行 / 材料 %d 行 / 月份 %s~%s'
           % (len(rd['lc']), len(rd['mat']), rd['months'][0], rd['months'][-1]))
 
+    # ⭐ 2026-12-29 用户约定：企业没给的月按上月「持平」算，不再留断点。
+    #    仅向后填充（首个有值月之前不补）；合计（six_sum/pos_total/汇总表）随之自然含持平值。
+    #    ⚠️ 若某企业真停产为 0，必须手工写 0 而不是留空（持平规则无法区分「没给」与「停成 0」）。
+    def carry_flat(vals):
+        out = dict(vals)
+        last = None
+        for m in MONTHS:
+            v = out.get(m)
+            if v is not None:
+                last = v
+            elif last is not None:
+                out[m] = last
+        return out
+
+    def carry_rows(rows, keys=('vals',)):
+        for r in rows or []:
+            for k in keys:
+                if isinstance(r.get(k), dict):
+                    r[k] = carry_flat(r[k])
+
+    for r in zy['bat']:
+        r['tri'] = carry_flat(r['tri'])
+        r['lfp'] = carry_flat(r['lfp'])
+    carry_rows(zy['pos'])
+    if isinstance(zy.get('pos_total'), dict) and 'raw' in zy['pos_total']:
+        zy['pos_total']['raw'] = carry_flat(zy['pos_total']['raw'])
+    for r in rd.get('lc', []):
+        r['vals'] = carry_flat(r['vals'])
+    for r in rd.get('mat', []):
+        r['vals'] = carry_flat(r['vals'])
+    for r in rd.get('bat', []):
+        r['tri'] = carry_flat(r['tri'])
+        r['lfp'] = carry_flat(r['lfp'])
+    for r in rd.get('pos', []):
+        r['vals'] = carry_flat(r['vals'])
+
     lc_rows = merge_lc(zy, ls, rd)
+    for r in lc_rows:
+        r['vals'] = carry_flat(r['vals'])
 
     ds = [build_sched(zy, rd), build_bat(zy), build_pos(zy, rd),
           build_lc(lc_rows, rd), build_mat(rd)]
