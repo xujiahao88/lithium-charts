@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31T07:01:44",
+ "updated": "2026-12-31T17:02:07",
  "datasets": [
   {
    "id": "lc_inv",
@@ -11,7 +11,7 @@
    "id": "lc_output",
    "name": "碳酸锂产量",
    "charts": 5,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-31"
   },
   {
    "id": "lc_cathode",
