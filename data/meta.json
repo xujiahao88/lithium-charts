@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T20:01:36",
+ "updated": "2027-01-01T20:02:27",
  "datasets": [
   {
    "id": "lc_inv",
@@ -11,19 +11,19 @@
    "id": "lc_output",
    "name": "碳酸锂产量",
    "charts": 5,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-31"
   },
   {
    "id": "lc_cathode",
    "name": "正极材料",
    "charts": 4,
-   "asOf": "2026-12-24"
+   "asOf": "2026-12-31"
   },
   {
    "id": "lc_cell",
    "name": "动力电芯",
    "charts": 3,
-   "asOf": "2026-12-25"
+   "asOf": "2026-12-31"
   },
   {
    "id": "lc_order",
